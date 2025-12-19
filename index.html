@@ -1,0 +1,197 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+<meta charset="UTF-8">
+<title>MD5 Analyzer Dashboard</title>
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<style>
+:root{
+  --bg:#000; --panel:#062a3a; --border:#00e5ff; --txt:#cfffff;
+  --ok:#00ff88; --bad:#00bfff; --accent:#00e5ff;
+}
+*{box-sizing:border-box;}
+body{margin:0;background:var(--bg);color:var(--txt);font-family:Consolas,monospace;}
+header{position:sticky;top:0;background:#00384d;border-bottom:2px solid var(--border);padding:12px 16px;font-size:22px;font-weight:700;}
+#menuBtn{position:absolute;right:16px;top:14px;cursor:pointer;}
+#menuBtn div{line-height:6px;font-size:18px;}
+.menu{position:fixed;right:-240px;top:0;height:100%;width:220px;background:#001a24;border-left:2px solid var(--border);padding:10px;transition:.25s;}
+.menu.show{right:0;}
+.menu .item{padding:10px;margin:8px 0;border:1px solid var(--border);border-radius:6px;cursor:pointer;font-size:16px;}
+.menu .item:hover{background:var(--accent);color:#000;}
+.overlay{position:fixed;inset:0;background:rgba(0,0,0,.35);display:none;}
+.overlay.show{display:block;}
+
+.container{max-width:520px;margin:18px auto;padding:14px;border:2px solid var(--border);border-radius:10px;background:var(--panel);}
+.hidden{display:none;}
+h3{margin:6px 0 10px;}
+input,button{width:100%;padding:10px;margin:6px 0;border-radius:6px;border:1px solid var(--border);background:#001f2b;color:var(--txt);font-size:16px;}
+button{cursor:pointer;}
+button:hover{background:var(--accent);color:#000;}
+.small-link{font-size:13px;color:var(--ok);text-align:center;cursor:pointer;}
+.log{max-height:220px;overflow:auto;border:1px solid var(--border);border-radius:6px;padding:6px;}
+.log .line{padding:6px;border-bottom:1px dashed var(--border);}
+.user-card{border:1px solid var(--border);border-radius:6px;padding:8px;margin:8px 0;}
+.user-card .actions{display:flex;gap:8px;margin-top:6px;}
+.badge{padding:2px 6px;border-radius:4px;border:1px solid var(--border);font-size:12px;}
+.badge.ok{color:var(--ok);}
+.badge.wait{color:#ffd166;}
+.tai{color:var(--ok);font-weight:bold;}
+.xiu{color:var(--bad);font-weight:bold;}
+</style>
+</head>
+<body>
+
+<header>
+MD5 Analyzer Dashboard
+<div id="menuBtn"><div>-</div><div>-</div><div>-</div></div>
+</header>
+
+<div class="menu" id="menu">
+  <div class="item" id="analyzeMenu" onclick="showBox('analyzeBox')">Phân tích MD5</div>
+  <div class="item" id="historyMenu" onclick="showBox('historyBox')">Lịch sử</div>
+  <div class="item" id="approveMenu" onclick="showBox('approveBox')">Duyệt/Xoá user</div>
+  <div class="item" onclick="logout()">Đăng xuất</div>
+</div>
+<div class="overlay" id="overlay"></div>
+
+<!-- LOGIN -->
+<div class="container" id="loginBox">
+  <h3>Đăng nhập</h3>
+  <input id="loginUser" placeholder="Username">
+  <input id="loginPass" type="password" placeholder="Password">
+  <button onclick="login()">Đăng nhập</button>
+  <div class="small-link" onclick="toggleRegister(true)">Đăng ký</div>
+</div>
+
+<!-- REGISTER -->
+<div class="container hidden" id="registerBox">
+  <h3>Đăng ký</h3>
+  <input id="regUser" placeholder="Username">
+  <input id="regPass" type="password" placeholder="Password">
+  <button onclick="register()">Tạo tài khoản</button>
+  <div class="small-link" onclick="toggleRegister(false)">Quay lại đăng nhập</div>
+</div>
+
+<!-- USER ANALYZE -->
+<div class="container hidden" id="analyzeBox">
+  <h3>Phân tích MD5</h3>
+  <input id="md5" placeholder="Nhập MD5 (32 ký tự hex)">
+  <button onclick="analyze()">Phân tích</button>
+  <div class="result" id="result"></div>
+</div>
+
+<!-- HISTORY -->
+<div class="container hidden" id="historyBox">
+  <h3>Lịch sử</h3>
+  <button onclick="clearHistory()">Xoá lịch sử</button>
+  <div class="log" id="logBox"></div>
+</div>
+
+<!-- APPROVE / DELETE USERS -->
+<div class="container hidden" id="approveBox">
+  <h3>Duyệt / Xoá tài khoản</h3>
+  <div id="pendingUsers"></div>
+</div>
+
+<script>
+let users = [{username:"admin", password:"admin", role:"admin", approved:true}];
+let logs = [];
+let currentUser = null;
+
+const menu=document.getElementById('menu');
+const overlay=document.getElementById('overlay');
+document.getElementById('menuBtn').onclick=()=>{menu.classList.toggle('show');overlay.classList.toggle('show')};
+overlay.onclick=()=>{menu.classList.remove('show');overlay.classList.remove('show')};
+function showBox(id){
+  document.querySelectorAll('.container').forEach(c=>c.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  menu.classList.remove('show'); overlay.classList.remove('show');
+}
+
+function toggleRegister(show){
+  document.getElementById('loginBox').classList.toggle('hidden', show);
+  document.getElementById('registerBox').classList.toggle('hidden', !show);
+}
+
+function login(){
+  const u=loginUser.value.trim(), p=loginPass.value.trim();
+  const user=users.find(x=>x.username===u && x.password===p);
+  if(!user){ alert("Sai tài khoản hoặc mật khẩu"); return; }
+  if(user.role==="user" && !user.approved){ alert("Tài khoản chưa được admin duyệt"); return; }
+  currentUser=user;
+  loginBox.classList.add('hidden');
+  if(user.role==="admin"){
+    showBox('approveBox');
+  } else {
+    showBox('analyzeBox');
+    showBox('historyBox');
+    renderHistory();
+  }
+  renderPending();
+}
+
+function logout(){ location.reload(); }
+
+function register(){
+  const u=regUser.value.trim(), p=regPass.value.trim();
+  if(!u||!p){ alert("Nhập đầy đủ"); return; }
+  if(users.find(x=>x.username===u)){ alert("Đã tồn tại"); return; }
+  users.push({username:u,password:p,role:"user",approved:false});
+  alert("Đã đăng ký – chờ admin duyệt");
+  toggleRegister(false);
+  renderPending();
+}
+
+/* ===== ADMIN APPROVE / DELETE ===== */
+function renderPending(){
+  if(!currentUser || currentUser.role!=="admin") return;
+  pendingUsers.innerHTML="";
+  users.filter(u=>u.role==="user").forEach(u=>{
+    const div=document.createElement('div'); div.className='user-card';
+    div.innerHTML = `<div><b>${u.username}</b> | <span class="badge ${u.approved?'ok':'wait'}">${u.approved?'Đã duyệt':'Chờ duyệt'}</span></div>
+                     <div>Mật khẩu: ${u.password}</div>`;
+    const actions=document.createElement('div'); actions.className='actions';
+    if(!u.approved){
+      const ok=document.createElement('button'); ok.textContent='Duyệt'; ok.onclick=()=>{u.approved=true; renderPending();}
+      actions.appendChild(ok);
+    }
+    const del=document.createElement('button'); del.textContent='Xoá'; del.onclick=()=>{users=users.filter(x=>x!==u); renderPending();}
+    actions.appendChild(del);
+    div.appendChild(actions);
+    pendingUsers.appendChild(div);
+  });
+}
+
+/* ===== USER / ADMIN ANALYZE ===== */
+function analyze(){
+  const s=md5.value.trim().toLowerCase();
+  if(!/^[a-f0-9]{32}$/.test(s)){ alert("MD5 không hợp lệ"); return; }
+  let bits="", sum=0, parity=0;
+  for(const c of s){ const v=parseInt(c,16); sum+=v; parity+=(v&1); bits+=v.toString(2).padStart(4,"0"); }
+  const ones=(bits.match(/1/g)||[]).length, zeros=128-ones;
+  const r1=(bits.match(/1+/g)||[""]).map(x=>x.length), r0=(bits.match(/0+/g)||[""]).map(x=>x.length);
+  const max1=Math.max(...r1), max0=Math.max(...r0);
+  const p1=ones/128, p0=zeros/128;
+  const entropy=-(p1*Math.log2(p1||1)+p0*Math.log2(p0||1));
+  let score=0;
+  score += Math.abs(ones-zeros)<=4 ? 1 : -1;
+  score += entropy>=0.99 ? 1 : -1;
+  score += max1!==max0 ? (max1>max0?1:-1) : -1;
+  score += (parity%2===0) ? 1 : -1;
+  score += (sum%2===0) ? 1 : -1;
+  const val = score>=0 ? "TÀI" : "XỈU";
+  result.innerHTML=`Entropy: ${entropy.toFixed(3)} | 1/0:${ones}/${zeros} | Run1/0:${max1}/${max0}<br>Kết quả: <b class="${val==="TÀI"?"tai":"xiu"}">${val}</b>`;
+  logs.unshift({u:currentUser.username,s,val,t:new Date().toLocaleString()});
+  renderHistory();
+}
+
+function renderHistory(){
+  if(!currentUser) return;
+  logBox.innerHTML=logs.filter(l=>l.u===currentUser.username)
+    .map(l=>`<div class="line">${l.t} – ${l.s} → <b class="${l.val==="TÀI"?"tai":"xiu"}">${l.val}</b></div>`).join("");
+}
+function clearHistory(){ logs=logs.filter(l=>l.u!==currentUser.username); renderHistory(); }
+
+</script>
+</body>
+</html>
